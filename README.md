@@ -4,8 +4,9 @@
 
 **Сайт:** https://raptar212.github.io/grottesque-talass/
 **Плейлист целиком:** https://www.youtube.com/watch?v=QHpOfRYAWlM&list=PLZDij8LsVmKh4p9rK9o4f7qxWw3FL9GYT
+**Группа GroTTesque во ВКонтакте:** https://vk.ru/industrialsteamoff
 
-Музыка, тексты песен, описания и арт принадлежат их авторам — группе GroTTesque.
+Музыка, тексты песен, описания, либретто и арт принадлежат их авторам — группе GroTTesque и художникам. Пересказ сюжета опирается на песни и официальные тексты группы (либретто, разборы сюжета).
 
 ## Как устроено
 

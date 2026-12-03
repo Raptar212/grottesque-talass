@@ -177,7 +177,7 @@ footer{{color:var(--mute);font:13px/1.5 system-ui,sans-serif;text-align:center;b
 <h3>Голоса саги</h3><ul class="cast">{legend}</ul>
 {"".join(sections)}
 <footer>Неофициальная фан-страница. Музыка, тексты песен, описания и арт принадлежат их авторам — группе GroTTesque.<br>
-Слушайте и поддерживайте оригинал: <a href="https://www.youtube.com/watch?v=QHpOfRYAWlM&amp;list=PLZDij8LsVmKh4p9rK9o4f7qxWw3FL9GYT" target="_blank" rel="noopener">плейлист на YouTube</a>.</footer>
+Слушайте и поддерживайте оригинал: <a href="https://www.youtube.com/watch?v=QHpOfRYAWlM&amp;list=PLZDij8LsVmKh4p9rK9o4f7qxWw3FL9GYT" target="_blank" rel="noopener">плейлист на YouTube</a> · <a href="https://vk.ru/industrialsteamoff" target="_blank" rel="noopener">группа GroTTesque во ВКонтакте</a>.</footer>
 </main>
 <script>
 document.addEventListener("click", e => {{
