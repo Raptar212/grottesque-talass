@@ -7,6 +7,7 @@
 import html, re
 from pathlib import Path
 from urllib.parse import quote
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parent
 DIR, IMG = ROOT / "notes", ROOT / "images"
@@ -21,11 +22,14 @@ def pics(num=None):
     pics_used.update(sel)
     out = []
     for p in sel:
-        cap = re.sub(r"^\d\d[-_ ]*\d*[-_ ]*", "", p.stem) if num else p.stem
+        cap = html.escape(re.sub(r"^\d\d[-_ ]*\d*[-_ ]*", "", p.stem) if num else p.stem)
         src = "images/" + quote(p.name)
-        out.append(f'<figure><a href="{src}" target="_blank"><img src="{src}" alt="{html.escape(cap)}" loading="lazy"></a>'
-                   + (f"<figcaption>{html.escape(cap)}</figcaption>" if cap else "") + "</figure>")
-    return "".join(out)
+        w, h = Image.open(p).size
+        # Плитки одной высоты в ряд: ширина плитки пропорциональна соотношению сторон картины (--r)
+        out.append(f'<figure style="--r:{w / h:.3f}"><a class="pic" href="{src}" target="_blank" data-cap="{cap}">'
+                   f'<img src="{src}" alt="{cap}" width="{w}" height="{h}" loading="lazy" decoding="async"></a>'
+                   + (f"<figcaption>{cap}</figcaption>" if cap else "") + "</figure>")
+    return f'<div class="pics">{"".join(out)}</div>' if out else ""
 COLORS = {"🟣": "#b794f6", "🔴": "#f05252", "🔵": "#5b9cf5", "🟤": "#c08a4a", "⚫": "#9aa0a6",
           "🟠": "#f59e42", "🟢": "#4ade80", "🟡": "#facc15", "⚪": "#e8e0d4"}
 LABEL = re.compile(r"^(Куплет|Припев|Предприпев|Проигрыш|Постхорус|Брейк|Финал|Вокализ|Пауза|Последнее письмо)[^:]*:\s*$")
@@ -60,7 +64,12 @@ def md_block(lines):
     return "\n".join(out)
 
 
-def song(num):
+def song_title(num):
+    return next(DIR.glob(f"{num} - *.md")).stem[5:]
+
+
+def song(num, hl="h4"):
+    """hl — уровень заголовка песни: h4 внутри главы с h3, h3 в главе без своего заголовка."""
     f = next(DIR.glob(f"{num} - *.md"))
     title = f.stem[5:]
     lines = f.read_text(encoding="utf-8").splitlines()
@@ -80,26 +89,38 @@ def song(num):
         elif len(l) > 120: end_stanza(); lyr.append(f'<p class="spoken">{html.escape(l)}</p>')
         else: stanza.append(re.sub(r"==(.+?)==", r'<b class="acr">\1</b>', html.escape(l)))  # ==Н==айти: буквы шифра
     end_stanza()
-    lyrics = (f'<details><summary>Текст песни</summary><div class="lyr">{"".join(lyr)}</div></details>'
+    lyrics = (f'<details><summary>Текст песни</summary><div class="lyr">{"".join(lyr)}</div>'
+              f'<button class="fold" type="button">Свернуть текст ↑</button></details>'
               if lyr else '<p class="none">Текста песни в заметке нет.</p>')
     url = f"https://www.youtube.com/watch?v={vid}"
     t = html.escape(title)
     return f'''<div class="song" id="s{num}">
-<div class="sh"><span class="n">{num}</span><h4>{t}</h4><a href="{url}" target="_blank" rel="noopener">YouTube ↗</a></div>
-<a class="yt" href="{url}" target="_blank" rel="noopener" data-id="{vid}" style="background-image:url(https://i.ytimg.com/vi/{vid}/hqdefault.jpg)" aria-label="Воспроизвести «{t}»">▶</a>
+<div class="sh"><span class="n">{num}</span><{hl} class="t">{t}</{hl}><a href="{url}" target="_blank" rel="noopener">YouTube ↗</a></div>
+<a class="yt" href="{url}" target="_blank" rel="noopener" data-id="{vid}" aria-label="Воспроизвести «{t}»"><img src="https://i.ytimg.com/vi/{vid}/hqdefault.jpg" alt="" loading="lazy" decoding="async"><span>▶</span></a>
 {lyrics}</div>'''
 
 
 src = (DIR / "00 - История Таласса.md").read_text(encoding="utf-8")
 parts = re.split(r"^## ", src, flags=re.M)
-intro = md_block(parts[0].splitlines()[1:])
-sections, used, toc = [], set(), []
+# В Obsidian названия глав — ссылки на заметки песен; на сайте песни стоят карточками прямо в главе
+intro = md_block(parts[0].splitlines()[1:]).replace(" Названия глав — ссылки на записи песен.", "")
+sections, used, toc = [], set(), []  # toc: [(id акта, название, [(id главы, номер песни, название)])]
+
+
+def chapter(title, body_html, nums):
+    """Глава: заголовок (если есть), текст, картины и песни. Попадает в оглавление акта."""
+    cid = f"c{sum(len(t[2]) for t in toc)}"
+    toc[-1][2].append((cid, nums[0] if nums else "", title or song_title(nums[0])))
+    h3 = f"<h3>{html.escape(title)}</h3>" if title else ""
+    songs = "".join(pics(n) + song(n, "h4" if title else "h3") for n in nums)
+    return f'<div class="ch" id="{cid}">{h3}<div class="nar">{body_html}</div>{songs}</div>'
+
 
 for p in parts[1:]:
     head, *rest = p.splitlines()
     if head.startswith(("Что исправлено", "Цветовые")):
         continue
-    aid = f"a{len(toc)}"; toc.append(head)
+    aid = f"a{len(toc)}"; toc.append((aid, head, []))
     if head.startswith("Открытые"):
         sections.append(f'<section class="act" id="{aid}"><h2>{html.escape(head)}</h2>{md_block(rest)}</section>')
         continue
@@ -110,7 +131,7 @@ for p in parts[1:]:
         for l in chunks[0].splitlines():
             if l.startswith("- ") and (m := WIKI.search(l)):
                 num = m[1][:2]; used.add(num)
-                out.append(f'<div class="ch"><h3>{m[2]}</h3><div class="nar">{md_block([l.split("—", 1)[1].strip()])}</div>{pics(num)}{song(num)}</div>')
+                out.append(chapter(m[2], md_block([l.split("—", 1)[1].strip()]), [num]))
     else:
         for i, c in enumerate(chunks):
             ls = c.splitlines()
@@ -119,78 +140,230 @@ for p in parts[1:]:
             body = [l for l in body if not l.startswith("[[")]
             if not nums and not "".join(body).strip(): continue
             used.update(nums)
-            h3 = f"<h3>{html.escape(title)}</h3>" if title else ""
-            out.append(f'<div class="ch">{h3}<div class="nar">{md_block(body)}</div>{"".join(pics(n) + song(n) for n in nums)}</div>')
+            if title or nums:
+                out.append(chapter(title, md_block(body), nums))
+            else:
+                out.append(md_block(body))  # вступление акта без песен — не глава
     sections.append(f'<section class="act" id="{aid}"><h2>{html.escape(head)}</h2>{"".join(out)}</section>')
 
 all_nums = {f.name[:2] for f in DIR.glob("[0-9][0-9] - *.md")} - {"00"}
 assert used == all_nums, f"песни без главы: {sorted(all_nums - used)}"
 
 if gallery := pics():
-    sections.append(f'<section class="act" id="a{len(toc)}"><h2>Галерея</h2><div class="gal">{gallery}</div></section>')
-    toc.append("Галерея")
+    sections.append(f'<section class="act" id="a{len(toc)}"><h2>Галерея</h2>{gallery}</section>')
+    toc.append((f"a{len(toc)}", "Галерея", []))
 
 cast = re.findall(r"^\| (\S+) \| \*\*(.+?)\*\* \| (.+?) \|", src, flags=re.M)
 legend = "".join(f'<li><span class="dot" style="--c:{COLORS.get(e, "#fff")}"></span><b>{html.escape(n)}</b> — {html.escape(d)}</li>' for e, n, d in cast)
-nav = "".join(f'<a href="#a{i}">{html.escape(t)}</a>' for i, t in enumerate(toc))
+nav = "".join(
+    f'<div class="grp"><a class="gh" href="#{aid}">{html.escape(head)}</a>'
+    + "".join(f'<a class="it" href="#{cid}"><span class="num">{num}</span>{html.escape(t)}</a>' for cid, num, t in items)
+    + "</div>" for aid, head, items in toc)
+SITE = "https://raptar212.github.io/grottesque-talass/"
+DESC = ("Пересказ концептуальной саги группы GroTTesque по главам: история Таласса, "
+        "Концерна и Антарсии — с песнями, текстами и артами.")
+og_img = SITE + "images/" + quote(PICS[0].name) if PICS else ""
 
 page = f'''<!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GroTTesque — История Таласса</title>
+<meta name="description" content="{DESC}">
+<meta property="og:type" content="website"><meta property="og:url" content="{SITE}">
+<meta property="og:title" content="GroTTesque — История Таласса"><meta property="og:description" content="{DESC}">
+<meta property="og:image" content="{og_img}"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚙️</text></svg>">
 <style>
-:root{{--bg:#14110f;--card:#1e1a16;--ink:#e8e0d4;--mute:#9b8f80;--brass:#c9a227}}
+:root{{--bg:#14110f;--card:#1e1a16;--ink:#e8e0d4;--mute:#9b8f80;--brass:#c9a227;--line:#3a3128}}
 *{{box-sizing:border-box}}
-html{{scroll-padding-top:60px}}
+html{{scroll-padding-top:20px}}
+@media (prefers-reduced-motion:no-preference){{html{{scroll-behavior:smooth}}}}
 body{{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 Georgia,"Times New Roman",serif}}
-main{{max-width:780px;margin:auto;padding:24px 18px 80px}}
+body:has(dialog[open]){{overflow:hidden}}
+a{{color:var(--brass)}}
+:focus-visible{{outline:2px solid var(--brass);outline-offset:2px}}
+.skip{{position:absolute;left:-999px;top:8px;z-index:9;background:var(--brass);color:var(--bg);padding:8px 12px;border-radius:6px}} .skip:focus{{left:8px}}
+
+/* Каркас: оглавление слева, текст по центру */
+.wrap{{display:grid;grid-template-columns:270px minmax(0,780px);justify-content:center;gap:48px}}
+main{{min-width:0;padding:24px 0 80px}}
+#toc{{position:sticky;top:0;height:100vh;overflow-y:auto;padding:24px 10px 40px 14px;border-right:1px solid var(--line);font:14px/1.4 system-ui,sans-serif;scrollbar-width:thin;scrollbar-color:var(--line) transparent}}
+.home{{display:block;margin:0 0 18px 10px;color:var(--brass);font:700 20px Georgia,serif;letter-spacing:.05em;text-decoration:none}}
+.grp{{margin-bottom:14px}}
+.gh{{display:block;padding:5px 10px;border-radius:6px;color:var(--ink);font-weight:600;font-size:13px;text-decoration:none}}
+.it{{display:flex;gap:10px;padding:6px 10px;border-radius:6px;color:var(--mute);text-decoration:none}}
+.num{{min-width:1.5em;color:var(--brass);opacity:.75;font-variant-numeric:tabular-nums}}
+.gh:hover,.it:hover{{color:var(--ink);background:#ffffff0a}}
+#toc a[aria-current]{{color:var(--ink);background:var(--card);box-shadow:inset 2px 0 var(--brass)}}
+.bar,.scrim{{display:none}}
+@media (max-width:1000px){{
+  html{{scroll-padding-top:64px}}
+  .wrap{{display:block}}
+  main{{max-width:780px;margin:auto;padding:16px 18px 80px}}
+  .bar{{display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:3;padding:8px 12px;background:#14110fee;backdrop-filter:blur(6px);border-bottom:1px solid var(--line);font:14px system-ui,sans-serif}}
+  .menu{{flex:none;min-height:36px;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--brass);font:inherit;cursor:pointer}}
+  .cur{{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--mute)}}
+  #toc{{position:fixed;inset:0 auto 0 0;z-index:5;width:min(85vw,320px);height:auto;background:var(--bg);transform:translateX(-100%);visibility:hidden;transition:transform .2s,visibility 0s .2s}}
+  body.open #toc{{transform:none;visibility:visible;transition:transform .2s}}
+  body.open .scrim{{display:block;position:fixed;inset:0;z-index:4;background:#000a}}
+  body.open{{overflow:hidden}}
+}}
+.up{{position:fixed;right:18px;bottom:18px;z-index:2;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--card);border:1px solid var(--line);font:20px system-ui;text-decoration:none;opacity:0;pointer-events:none;transition:opacity .2s}}
+.up.show{{opacity:1;pointer-events:auto}}
+
+/* Текст */
 h1{{font-size:2.4em;letter-spacing:.06em;color:var(--brass);margin:.4em 0 0;text-align:center}}
 .sub{{text-align:center;color:var(--mute);margin-bottom:1.5em}}
-nav{{position:sticky;top:0;z-index:2;background:#14110fee;display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;padding:10px;border-bottom:1px solid #3a3128;font:14px system-ui,sans-serif}}
-@media (max-width:640px){{nav{{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;white-space:nowrap;padding:8px 12px}}}}
-a{{color:var(--brass)}}
-h2{{color:var(--brass);border-bottom:1px solid #3a3128;padding-bottom:.3em;margin-top:2.2em}}
+h2{{color:var(--brass);border-bottom:1px solid var(--line);padding-bottom:.3em;margin-top:2.2em}}
+h2.small{{color:var(--ink);border:0;font-size:1.3em;margin-top:1.5em}}
 h3{{margin:1.6em 0 .4em}}
 blockquote{{margin:1em 0;padding:.2em 1em;border-left:3px solid var(--brass);color:var(--mute);font-style:italic}}
-.cast{{list-style:none;padding:0;font:14px/1.5 system-ui,sans-serif;columns:2 300px}}
-.cast li{{break-inside:avoid;margin:.25em 0}}
+.cast{{list-style:none;padding:0;margin:0;font:14px/1.5 system-ui,sans-serif;columns:2 300px}}
+.cast li{{break-inside:avoid;margin:0 0 .5em}}
 .dot{{display:inline-block;width:.8em;height:.8em;border-radius:50%;background:var(--c);margin-right:.4em}}
-.song{{background:var(--card);border:1px solid #3a3128;border-radius:10px;padding:14px;margin:1.2em 0 2em;font-family:system-ui,sans-serif}}
-.sh{{display:flex;align-items:center;gap:10px}} .sh h4{{margin:0;flex:1;font-size:1.05em}}
+
+/* Песня */
+.song{{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:1.2em 0 2em;font-family:system-ui,sans-serif}}
+.sh{{display:flex;align-items:center;gap:10px}} .sh .t{{margin:0;flex:1;font-size:1.05em}}
 .n{{color:var(--bg);background:var(--brass);border-radius:4px;padding:0 6px;font-size:.8em}}
-.yt{{display:grid;place-items:center;text-decoration:none;width:100%;aspect-ratio:16/9;margin:12px 0;border:0;border-radius:6px;background:#000 center/cover;color:#fff;font-size:48px;cursor:pointer;text-shadow:0 0 12px #000}}
+.yt{{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:16/9;margin:12px 0;border-radius:6px;overflow:hidden;background:#000;text-decoration:none}}
+.yt img{{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}}
+.yt span{{position:relative;display:grid;place-items:center;width:68px;height:48px;border-radius:12px;background:#000b;color:#fff;font-size:22px;transition:background .2s}}
+.yt:hover span,.yt:focus-visible span{{background:var(--brass);color:var(--bg)}}
 iframe{{width:100%;aspect-ratio:16/9;border:0;border-radius:6px;margin:12px 0}}
-summary{{cursor:pointer;color:var(--brass)}}
+summary{{cursor:pointer;color:var(--brass);padding:6px 0}}
 .lyr{{font:15px/1.55 Georgia,serif;padding-top:8px}}
 .who{{color:var(--c);font:600 13px system-ui,sans-serif;margin-top:1em}}
 .st{{border-left:3px solid var(--c);padding-left:10px;margin:.4em 0 .9em}}
 .lbl{{color:var(--mute);font:italic 12px system-ui,sans-serif;margin-top:.8em}}
 .acr{{color:#f05252;font-size:1.15em}}
 .spoken{{font-style:italic;color:var(--mute)}} .none{{color:var(--mute);font-style:italic}}
-figure{{margin:1.2em 0}} figure img{{display:block;width:100%;height:auto;border-radius:8px;border:1px solid #3a3128}}
-figcaption{{color:var(--mute);font:italic 13px system-ui,sans-serif;text-align:center;margin-top:6px}}
-.gal{{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}} .gal figure{{margin:0}}
-footer{{color:var(--mute);font:13px/1.5 system-ui,sans-serif;text-align:center;border-top:1px solid #3a3128;margin-top:3em;padding-top:1.2em}}
+.fold{{display:block;margin:8px 0 2px;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:none;color:var(--brass);font:14px system-ui,sans-serif;cursor:pointer}}
+.fold:hover{{background:#ffffff0a}}
+
+/* Картины: ряд плиток одной высоты, ширина пропорциональна --r = ширина/высота */
+.pics{{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:1.4em 0}}
+.pics figure{{margin:0;flex:var(--r) 1 calc(var(--r) * 170px);max-width:calc(var(--r) * 380px)}}
+.pic{{display:block;cursor:zoom-in}}
+.pics img{{display:block;width:100%;height:auto;border-radius:8px;border:1px solid var(--line);transition:border-color .2s}}
+.pic:hover img{{border-color:var(--brass)}}
+figcaption{{color:var(--mute);font:italic 13px/1.35 system-ui,sans-serif;text-align:center;margin-top:6px}}
+
+/* Просмотр картины */
+#lb{{width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000e;color:var(--ink)}}
+#lb::backdrop{{background:#000c}}
+#lb figure{{height:100%;margin:0;padding:56px 72px 16px;display:flex;flex-direction:column;align-items:center;justify-content:center}}
+#lb img{{max-width:100%;max-height:calc(100% - 2.5em);object-fit:contain;border-radius:6px}}
+#lb figcaption{{font-size:14px;margin-top:10px}}
+#lb button{{position:absolute;display:grid;place-items:center;width:48px;height:48px;border:0;border-radius:50%;background:#ffffff14;color:var(--ink);font:26px system-ui;cursor:pointer}}
+#lb button:hover{{background:#ffffff2a}}
+.lb-x{{top:10px;right:10px}} .lb-p{{left:12px;top:calc(50% - 24px)}} .lb-n{{right:12px;top:calc(50% - 24px)}}
+@media (max-width:640px){{#lb figure{{padding:56px 8px 72px}} .lb-p,.lb-n{{top:auto!important;bottom:12px}}}}
+
+footer{{color:var(--mute);font:13px/1.5 system-ui,sans-serif;text-align:center;border-top:1px solid var(--line);margin-top:3em;padding-top:1.2em}}
 </style></head><body>
-<nav>{nav}</nav>
-<main>
+<a class="skip" href="#main">К тексту</a>
+<div class="bar"><button class="menu" type="button" aria-controls="toc" aria-expanded="false">☰ Содержание</button><span class="cur"></span></div>
+<div class="wrap">
+<nav id="toc" aria-label="Оглавление"><a class="home" href="#top">GroTTesque</a>{nav}</nav>
+<main id="main">
 <h1>GroTTesque</h1><div class="sub">История Таласса — повествование и песни</div>
 {intro}
-<h3>Голоса саги</h3><ul class="cast">{legend}</ul>
+<h2 class="small">Голоса саги</h2><ul class="cast">{legend}</ul>
 {"".join(sections)}
 <footer>Неофициальная фан-страница. Музыка, тексты песен, описания и арт принадлежат их авторам — группе GroTTesque.<br>
 Слушайте и поддерживайте оригинал: <a href="https://www.youtube.com/watch?v=QHpOfRYAWlM&amp;list=PLZDij8LsVmKh4p9rK9o4f7qxWw3FL9GYT" target="_blank" rel="noopener">плейлист на YouTube</a> · <a href="https://vk.ru/industrialsteamoff" target="_blank" rel="noopener">группа GroTTesque во ВКонтакте</a>.</footer>
 </main>
+</div>
+<div class="scrim"></div>
+<a class="up" href="#top" aria-label="Наверх">↑</a>
+<dialog id="lb" aria-label="Просмотр картины"><figure><img alt=""><figcaption></figcaption></figure>
+<button class="lb-x" type="button" aria-label="Закрыть">✕</button><button class="lb-p" type="button" aria-label="Предыдущая">‹</button><button class="lb-n" type="button" aria-label="Следующая">›</button></dialog>
 <script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+
+// Видео: обложка → плеер; играет только один, прежний снова становится обложкой
+const players = new Map();
 document.addEventListener("click", e => {{
   const b = e.target.closest(".yt"); if (!b) return;
   // Встраивание YouTube работает только с http(s)-страниц; с диска, в Obsidian и в
   // мобильных просмотрщиках даёт ошибку 153 — там обложка остаётся обычной ссылкой на YouTube
   if (!location.protocol.startsWith("http")) return;
   e.preventDefault();
+  for (const [f, cover] of players) f.replaceWith(cover);
+  players.clear();
   const f = document.createElement("iframe");
   f.src = "https://www.youtube-nocookie.com/embed/" + b.dataset.id + "?autoplay=1";
   f.allow = "autoplay; encrypted-media; fullscreen"; f.allowFullscreen = true;
-  b.replaceWith(f);
+  f.title = b.getAttribute("aria-label");
+  b.replaceWith(f); players.set(f, b);
+}});
+
+// «Свернуть текст» внизу длинной песни
+document.addEventListener("click", e => {{
+  const b = e.target.closest(".fold"); if (!b) return;
+  const d = b.closest("details"); d.open = false;
+  d.scrollIntoView({{block: "nearest"}}); d.querySelector("summary").focus({{preventScroll: true}});
+}});
+
+// Оглавление: подсветка текущей главы, панель на телефоне
+const toc = $("#toc"), menu = $(".menu"), cur = $(".cur"), up = $(".up");
+const links = new Map($$("#toc a[href^='#']").map(a => [a.hash.slice(1), a]));
+const targets = $$(".act, .ch[id]");
+let active, ticking;
+function spy() {{
+  ticking = false;
+  let act = null, ch = null;
+  for (const t of targets) {{
+    if (t.getBoundingClientRect().top > innerHeight * .3) break;
+    if (t.classList.contains("act")) {{ act = t; ch = null; }} else ch = t;
+  }}
+  up.classList.toggle("show", scrollY > 800);
+  const a = links.get((ch || act)?.id);
+  if (a === active) return;
+  active?.removeAttribute("aria-current"); active = a;
+  cur.textContent = act ? act.querySelector("h2").textContent + (ch ? " · " + ch.querySelector("h3,.t").textContent : "") : "";
+  if (!a) return;
+  a.setAttribute("aria-current", "true");
+  const r = a.getBoundingClientRect(), tr = toc.getBoundingClientRect();
+  if (r.top < tr.top + 60 || r.bottom > tr.bottom - 60) toc.scrollTop += r.top - tr.top - tr.height / 2;
+}}
+addEventListener("scroll", () => {{ if (!ticking) {{ ticking = true; requestAnimationFrame(spy); }} }}, {{passive: true}});
+spy();
+const setOpen = o => {{
+  document.body.classList.toggle("open", o); menu.setAttribute("aria-expanded", o);
+  if (o) {{ spy(); (active || toc.querySelector("a")).focus(); }}
+}};
+menu.onclick = () => setOpen(!document.body.classList.contains("open"));
+$(".scrim").onclick = () => setOpen(false);
+toc.addEventListener("click", e => {{ if (e.target.closest("a")) setOpen(false); }});
+addEventListener("keydown", e => {{
+  if (e.key === "Escape" && document.body.classList.contains("open")) {{ setOpen(false); menu.focus(); }}
+}});
+
+// Просмотр картин: стрелки, свайп, Esc
+const lb = $("#lb"), pics = $$(".pic"), lbImg = lb.querySelector("img"), lbCap = lb.querySelector("figcaption");
+let k = 0;
+function show(i) {{
+  k = (i + pics.length) % pics.length;
+  const p = pics[k];
+  lbImg.src = p.href; lbImg.alt = p.dataset.cap;
+  lbCap.textContent = (p.dataset.cap ? p.dataset.cap + " · " : "") + (k + 1) + " / " + pics.length;
+}}
+document.addEventListener("click", e => {{
+  const p = e.target.closest(".pic"); if (!p) return;
+  e.preventDefault(); show(pics.indexOf(p)); lb.showModal();
+}});
+$(".lb-p").onclick = () => show(k - 1); $(".lb-n").onclick = () => show(k + 1); $(".lb-x").onclick = () => lb.close();
+lb.addEventListener("click", e => {{ if (e.target === lb || e.target.tagName === "FIGURE") lb.close(); }});
+lb.addEventListener("keydown", e => {{
+  if (e.key === "ArrowLeft") show(k - 1);
+  if (e.key === "ArrowRight") show(k + 1);
+}});
+let x0;
+lb.addEventListener("touchstart", e => x0 = e.touches[0].clientX, {{passive: true}});
+lb.addEventListener("touchend", e => {{
+  const dx = e.changedTouches[0].clientX - x0;
+  if (Math.abs(dx) > 50) show(k + (dx < 0 ? 1 : -1));
 }});
 </script>
 </body></html>'''

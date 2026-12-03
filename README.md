@@ -20,6 +20,8 @@
 
 ## Обновить сайт
 
+Нужен Python с Pillow (`pip install pillow`): генератор берёт из картин их размеры.
+
 ```
 python build_talass.py
 git add -A && git commit -m "..." && git push
