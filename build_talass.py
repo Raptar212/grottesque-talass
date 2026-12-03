@@ -2,7 +2,7 @@
 Запуск из любой папки: python build_talass.py
 
 Картины: файл, имя которого начинается с номера песни ("05.jpg", "05-2.png", "05 Сердце во льдах.webp"),
-встаёт в главу перед этой песней; текст после номера — подпись. Остальные картины — в «Галерею» в конце.
+встаёт под видео этой песни; текст после номера — подпись. Остальные картины — в «Галерею» в конце.
 """
 import html, re
 from pathlib import Path
@@ -97,7 +97,7 @@ def song(num, hl="h4"):
     return f'''<div class="song" id="s{num}">
 <div class="sh"><span class="n">{num}</span><{hl} class="t">{t}</{hl}><a href="{url}" target="_blank" rel="noopener">YouTube ↗</a></div>
 <a class="yt" href="{url}" target="_blank" rel="noopener" data-id="{vid}" aria-label="Воспроизвести «{t}»"><img src="https://i.ytimg.com/vi/{vid}/hqdefault.jpg" alt="" loading="lazy" decoding="async"><span>▶</span></a>
-{lyrics}</div>'''
+{pics(num)}{lyrics}</div>'''
 
 
 src = (DIR / "00 - История Таласса.md").read_text(encoding="utf-8")
@@ -112,7 +112,7 @@ def chapter(title, body_html, nums):
     cid = f"c{sum(len(t[2]) for t in toc)}"
     toc[-1][2].append((cid, nums[0] if nums else "", title or song_title(nums[0])))
     h3 = f"<h3>{html.escape(title)}</h3>" if title else ""
-    songs = "".join(pics(n) + song(n, "h4" if title else "h3") for n in nums)
+    songs = "".join(song(n, "h4" if title else "h3") for n in nums)
     return f'<div class="ch" id="{cid}">{h3}<div class="nar">{body_html}</div>{songs}</div>'
 
 
