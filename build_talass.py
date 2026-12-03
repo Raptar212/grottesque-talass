@@ -78,7 +78,7 @@ def song(num):
         elif LABEL.match(l): end_stanza(); lyr.append(f'<div class="lbl">{html.escape(l.rstrip(":"))}</div>')
         elif not l: end_stanza()
         elif len(l) > 120: end_stanza(); lyr.append(f'<p class="spoken">{html.escape(l)}</p>')
-        else: stanza.append(html.escape(l))
+        else: stanza.append(re.sub(r"==(.+?)==", r'<b class="acr">\1</b>', html.escape(l)))  # ==Н==айти: буквы шифра
     end_stanza()
     lyrics = (f'<details><summary>Текст песни</summary><div class="lyr">{"".join(lyr)}</div></details>'
               if lyr else '<p class="none">Текста песни в заметке нет.</p>')
@@ -164,6 +164,7 @@ summary{{cursor:pointer;color:var(--brass)}}
 .who{{color:var(--c);font:600 13px system-ui,sans-serif;margin-top:1em}}
 .st{{border-left:3px solid var(--c);padding-left:10px;margin:.4em 0 .9em}}
 .lbl{{color:var(--mute);font:italic 12px system-ui,sans-serif;margin-top:.8em}}
+.acr{{color:#f05252;font-size:1.15em}}
 .spoken{{font-style:italic;color:var(--mute)}} .none{{color:var(--mute);font-style:italic}}
 figure{{margin:1.2em 0}} figure img{{display:block;width:100%;height:auto;border-radius:8px;border:1px solid #3a3128}}
 figcaption{{color:var(--mute);font:italic 13px system-ui,sans-serif;text-align:center;margin-top:6px}}
