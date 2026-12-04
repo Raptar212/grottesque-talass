@@ -243,20 +243,24 @@ summary{{cursor:pointer;color:var(--brass);padding:6px 0}}
 /* Картины: ряд плиток одной высоты, ширина пропорциональна --r = ширина/высота */
 .pics{{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:1.4em 0}}
 .pics figure{{margin:0;flex:var(--r) 1 calc(var(--r) * 170px);max-width:calc(var(--r) * 380px)}}
-.pic{{display:block;cursor:zoom-in}}
+.pic{{position:relative;display:block;cursor:zoom-in}}
+.pic::after{{content:"🔍";position:absolute;top:8px;right:8px;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#000a;font-size:14px;opacity:0;transition:opacity .2s}}
+.pic:hover::after,.pic:focus-visible::after{{opacity:1}} @media (hover:none){{.pic::after{{opacity:.85}}}}
 .pics img{{display:block;width:100%;height:auto;border-radius:8px;border:1px solid var(--line);transition:border-color .2s}}
 .pic:hover img{{border-color:var(--brass)}}
 figcaption{{color:var(--mute);font:italic 13px/1.35 system-ui,sans-serif;text-align:center;margin-top:6px}}
 
 /* Просмотр картины */
-#lb{{width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000e;color:var(--ink)}}
+#lb{{width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#0b0908;color:var(--ink)}}
 #lb::backdrop{{background:#000c}}
-#lb figure{{height:100%;margin:0;padding:56px 72px 16px;display:flex;flex-direction:column;align-items:center;justify-content:center}}
-#lb img{{max-width:100%;max-height:calc(100% - 2.5em);object-fit:contain;border-radius:6px}}
+#lb figure{{position:relative;overflow:hidden;height:100%;margin:0;padding:56px 72px 16px;display:flex;flex-direction:column;align-items:center;justify-content:center}}
+#lb img{{max-width:100%;max-height:calc(100% - 2.5em);object-fit:contain;border-radius:6px;cursor:zoom-in;transition:transform .2s}}
+#lb.zoomed img{{cursor:zoom-out;border-radius:0;touch-action:none}}
+#lb figcaption{{position:relative;z-index:1;padding:2px 10px;border-radius:6px;background:#000a}}
 #lb figcaption{{font-size:14px;margin-top:10px}}
 #lb button{{position:absolute;display:grid;place-items:center;width:48px;height:48px;border:0;border-radius:50%;background:#ffffff14;color:var(--ink);font:26px system-ui;cursor:pointer}}
 #lb button:hover{{background:#ffffff2a}}
-.lb-x{{top:10px;right:10px}} .lb-p{{left:12px;top:calc(50% - 24px)}} .lb-n{{right:12px;top:calc(50% - 24px)}}
+.lb-x{{top:10px;right:10px}} .lb-z{{top:10px;right:68px;font-size:20px!important}} #lb .lb-z[aria-pressed=true]{{background:var(--brass)}} .lb-p{{left:12px;top:calc(50% - 24px)}} .lb-n{{right:12px;top:calc(50% - 24px)}}
 @media (max-width:640px){{#lb figure{{padding:56px 8px 72px}} .lb-p,.lb-n{{top:auto!important;bottom:12px}}}}
 
 footer{{color:var(--mute);font:13px/1.5 system-ui,sans-serif;text-align:center;border-top:1px solid var(--line);margin-top:3em;padding-top:1.2em}}
@@ -277,7 +281,7 @@ footer{{color:var(--mute);font:13px/1.5 system-ui,sans-serif;text-align:center;b
 <div class="scrim"></div>
 <a class="up" href="#top" aria-label="Наверх">↑</a>
 <dialog id="lb" aria-label="Просмотр картины"><figure><img alt=""><figcaption></figcaption></figure>
-<button class="lb-x" type="button" aria-label="Закрыть">✕</button><button class="lb-p" type="button" aria-label="Предыдущая">‹</button><button class="lb-n" type="button" aria-label="Следующая">›</button></dialog>
+<button class="lb-x" type="button" aria-label="Закрыть">✕</button><button class="lb-z" type="button" aria-pressed="false" aria-label="Лупа" title="Лупа: клик по картине, колесо мыши или + / −">🔍</button><button class="lb-p" type="button" aria-label="Предыдущая">‹</button><button class="lb-n" type="button" aria-label="Следующая">›</button></dialog>
 <script>
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 
@@ -348,7 +352,45 @@ function show(i) {{
   const p = pics[k];
   lbImg.src = p.href; lbImg.alt = p.dataset.cap;
   lbCap.textContent = (p.dataset.cap ? p.dataset.cap + " · " : "") + (k + 1) + " / " + pics.length;
+  zoom(1);
 }}
+
+// Лупа: клик/тап — приблизить в этой точке, мышь водит лупой, колесо — сила, на телефоне — тянуть пальцем.
+// Увеличение через transform: scale(z) с transform-origin в точке (ox, oy) — доли ширины и высоты картины.
+const zoomBtn = $(".lb-z"), clamp = v => Math.min(1, Math.max(0, v));
+let z = 1, ox = .5, oy = .5;
+function apply() {{
+  lbImg.style.transformOrigin = (ox * 100) + "% " + (oy * 100) + "%";
+  lbImg.style.transform = z > 1 ? "scale(" + z + ")" : "";
+  lb.classList.toggle("zoomed", z > 1); zoomBtn.setAttribute("aria-pressed", z > 1);
+}}
+function aim(e) {{
+  // offset* не учитывают transform — считаем от неувеличенной картины
+  const f = lbImg.parentElement.getBoundingClientRect();
+  ox = clamp((e.clientX - f.left - lbImg.offsetLeft) / lbImg.offsetWidth);
+  oy = clamp((e.clientY - f.top - lbImg.offsetTop) / lbImg.offsetHeight);
+}}
+function zoom(nz, e) {{
+  z = Math.min(6, Math.max(1, nz));
+  if (e) aim(e); else if (z === 1) ox = oy = .5;
+  apply();
+}}
+lbImg.addEventListener("click", e => zoom(z > 1 ? 1 : 2.5, e));
+lbImg.addEventListener("mousemove", e => {{ if (z > 1) {{ aim(e); apply(); }} }});
+lbImg.addEventListener("wheel", e => {{ e.preventDefault(); zoom(z * (e.deltaY < 0 ? 1.25 : .8), e); }}, {{passive: false}});
+zoomBtn.onclick = () => zoom(z > 1 ? 1 : 2.5);
+lb.addEventListener("close", () => zoom(1));
+let tx, ty;
+lbImg.addEventListener("touchstart", e => {{ tx = e.touches[0].clientX; ty = e.touches[0].clientY; }}, {{passive: true}});
+lbImg.addEventListener("touchmove", e => {{
+  if (z === 1 || e.touches.length > 1) return;
+  e.preventDefault();
+  // сдвиг точки увеличения на d сдвигает картину на -(z-1)·d: тянем картину вслед за пальцем
+  const t = e.touches[0];
+  ox = clamp(ox - (t.clientX - tx) / (lbImg.offsetWidth * (z - 1)));
+  oy = clamp(oy - (t.clientY - ty) / (lbImg.offsetHeight * (z - 1)));
+  tx = t.clientX; ty = t.clientY; apply();
+}}, {{passive: false}});
 document.addEventListener("click", e => {{
   const p = e.target.closest(".pic"); if (!p) return;
   e.preventDefault(); show(pics.indexOf(p)); lb.showModal();
@@ -358,10 +400,13 @@ lb.addEventListener("click", e => {{ if (e.target === lb || e.target.tagName ===
 lb.addEventListener("keydown", e => {{
   if (e.key === "ArrowLeft") show(k - 1);
   if (e.key === "ArrowRight") show(k + 1);
+  if (e.key === "+" || e.key === "=") zoom(z * 1.25);
+  if (e.key === "-") zoom(z * .8);
 }});
 let x0;
 lb.addEventListener("touchstart", e => x0 = e.touches[0].clientX, {{passive: true}});
 lb.addEventListener("touchend", e => {{
+  if (z > 1) return;  // в лупе палец двигает картину, а не листает
   const dx = e.changedTouches[0].clientX - x0;
   if (Math.abs(dx) > 50) show(k + (dx < 0 ? 1 : -1));
 }});
