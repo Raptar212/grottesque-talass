@@ -275,7 +275,7 @@ footer{{color:var(--mute);font:13px/1.5 system-ui,sans-serif;text-align:center;b
 <h2 class="small">Голоса саги</h2><ul class="cast">{legend}</ul>
 {"".join(sections)}
 <footer>Неофициальная фан-страница. Музыка, тексты песен, описания и арт принадлежат их авторам — группе GroTTesque.<br>
-Слушайте и поддерживайте оригинал: <a href="https://www.youtube.com/watch?v=QHpOfRYAWlM&amp;list=PLZDij8LsVmKh4p9rK9o4f7qxWw3FL9GYT" target="_blank" rel="noopener">плейлист на YouTube</a> · <a href="https://vk.ru/industrialsteamoff" target="_blank" rel="noopener">группа GroTTesque во ВКонтакте</a>.</footer>
+Слушайте и поддерживайте оригинал:<br><a href="https://www.youtube.com/watch?v=QHpOfRYAWlM&amp;list=PLZDij8LsVmKh4p9rK9o4f7qxWw3FL9GYT" target="_blank" rel="noopener">Плейлист саги</a> · <a href="https://www.youtube.com/@GroTTesque" target="_blank" rel="noopener">YouTube</a> · <a href="https://vk.com/industrialsteamoff" target="_blank" rel="noopener">ВКонтакте</a> · <a href="https://t.me/GroTTesque_official" target="_blank" rel="noopener">Telegram</a> · <a href="https://music.yandex.ru/artist/4588682" target="_blank" rel="noopener">Яндекс Музыка</a> · <a href="https://instagram.com/grottesque_band" target="_blank" rel="noopener">Instagram</a> · <a href="https://arhiv-talassa.fandom.com/ru/wiki/Архив_Таласса_Вики" target="_blank" rel="noopener">Вики «Архив Таласса»</a> · <a href="https://boosty.to/grottesque" target="_blank" rel="noopener">Boosty</a> · <a href="https://donationalerts.com/r/grottesque" target="_blank" rel="noopener">DonationAlerts</a></footer>
 </main>
 </div>
 <div class="scrim"></div>

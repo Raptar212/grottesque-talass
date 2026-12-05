@@ -4,7 +4,17 @@
 
 **Сайт:** https://raptar212.github.io/grottesque-talass/
 **Плейлист целиком:** https://www.youtube.com/watch?v=QHpOfRYAWlM&list=PLZDij8LsVmKh4p9rK9o4f7qxWw3FL9GYT
-**Группа GroTTesque во ВКонтакте:** https://vk.ru/industrialsteamoff
+
+### Ссылки GroTTesque
+
+- YouTube: https://www.youtube.com/@GroTTesque
+- ВКонтакте: https://vk.com/industrialsteamoff
+- Telegram: https://t.me/GroTTesque_official
+- Яндекс Музыка: https://music.yandex.ru/artist/4588682
+- Instagram: https://instagram.com/grottesque_band
+- Вики «Архив Таласса»: https://arhiv-talassa.fandom.com/ru/wiki/Архив_Таласса_Вики
+- Boosty: https://boosty.to/grottesque
+- DonationAlerts: https://donationalerts.com/r/grottesque
 
 Музыка, тексты песен, описания, либретто и арт принадлежат их авторам — группе GroTTesque и художникам. Пересказ сюжета опирается на песни и официальные тексты группы (либретто, разборы сюжета).
 
