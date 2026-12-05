@@ -98,8 +98,8 @@ figcaption{color:var(--mute);font:italic 13px/1.35 system-ui,sans-serif;text-ali
 @media (max-width:640px){#lb figure{padding:56px 8px 72px} .lb-p,.lb-n{top:auto!important;bottom:12px}}
 
 .links{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;font-family:system-ui,sans-serif}
-.links a{display:block;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:8px;text-decoration:none} .links a:hover{border-color:var(--brass)}
-.links b{display:block;color:var(--ink)} .links span{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.links a{display:block;height:100%;box-sizing:border-box;line-height:1.4;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:8px;text-decoration:none} .links a:hover{border-color:var(--brass)}
+.links b,.links span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .links b{color:var(--ink)} .links span{font-size:13px;line-height:1.6;color:var(--mute)}
 footer{color:var(--mute);font:13px/1.5 system-ui,sans-serif;text-align:center;border-top:1px solid var(--line);margin-top:3em;padding-top:1.2em}
 </style></head><body>
 <a class="skip" href="#main">К тексту</a>
