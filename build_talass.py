@@ -153,6 +153,21 @@ if gallery := pics():
     sections.append(f'<section class="act" id="a{len(toc)}"><h2>Галерея</h2>{gallery}</section>')
     toc.append((f"a{len(toc)}", "Галерея", []))
 
+LINKS = [  # (название, адрес) — блок «Ссылки» в конце страницы
+    ("Плейлист саги на YouTube", "https://www.youtube.com/watch?v=QHpOfRYAWlM&list=PLZDij8LsVmKh4p9rK9o4f7qxWw3FL9GYT"),
+    ("GroTTesque на YouTube", "https://www.youtube.com/@GroTTesque"),
+    ("GroTTesque (VK)", "https://vk.com/industrialsteamoff"),
+    ("Telegram GroTTesque", "https://t.me/GroTTesque_official"),
+    ("GroTTesque Wiki-энциклопедия", "https://arhiv-talassa.fandom.com/ru/wiki/Архив_Таласса_Вики"),
+    ("Яндекс Музыка", "https://music.yandex.ru/artist/4588682"),
+    ("Boosty", "https://boosty.to/grottesque"),
+    ("Donationalerts", "https://donationalerts.com/r/grottesque"),
+    ("GroTTesque (Instagram)", "https://instagram.com/grottesque_band"),
+]
+items = "".join(f'<li><a href="{html.escape(u)}" target="_blank" rel="noopener"><b>{t}</b><span>{html.escape(re.sub(r"^https://(www\.)?", "", u).split("&")[0])}</span></a></li>' for t, u in LINKS)
+sections.append(f'<section class="act" id="a{len(toc)}"><h2>Ссылки</h2><p>Слушайте и поддерживайте оригинал:</p><ul class="links">{items}</ul></section>')
+toc.append((f"a{len(toc)}", "Ссылки", []))
+
 cast = re.findall(r"^\| (\S+) \| \*\*(.+?)\*\* \| (.+?) \|", src, flags=re.M)
 legend = "".join(f'<li><span class="dot" style="--c:{COLORS.get(e, "#fff")}"></span><b>{html.escape(n)}</b> — {html.escape(d)}</li>' for e, n, d in cast)
 nav = "".join(
@@ -263,6 +278,9 @@ figcaption{{color:var(--mute);font:italic 13px/1.35 system-ui,sans-serif;text-al
 .lb-x{{top:10px;right:10px}} .lb-z{{top:10px;right:68px;font-size:20px!important}} #lb .lb-z[aria-pressed=true]{{background:var(--brass)}} .lb-p{{left:12px;top:calc(50% - 24px)}} .lb-n{{right:12px;top:calc(50% - 24px)}}
 @media (max-width:640px){{#lb figure{{padding:56px 8px 72px}} .lb-p,.lb-n{{top:auto!important;bottom:12px}}}}
 
+.links{{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;font-family:system-ui,sans-serif}}
+.links a{{display:block;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:8px;text-decoration:none}} .links a:hover{{border-color:var(--brass)}}
+.links b{{display:block;color:var(--ink)}} .links span{{font-size:13px;color:var(--mute);overflow-wrap:anywhere}}
 footer{{color:var(--mute);font:13px/1.5 system-ui,sans-serif;text-align:center;border-top:1px solid var(--line);margin-top:3em;padding-top:1.2em}}
 </style></head><body>
 <a class="skip" href="#main">К тексту</a>
@@ -274,8 +292,7 @@ footer{{color:var(--mute);font:13px/1.5 system-ui,sans-serif;text-align:center;b
 {intro}
 <h2 class="small">Голоса саги</h2><ul class="cast">{legend}</ul>
 {"".join(sections)}
-<footer>Неофициальная фан-страница. Музыка, тексты песен, описания и арт принадлежат их авторам — группе GroTTesque.<br>
-Слушайте и поддерживайте оригинал:<br><a href="https://www.youtube.com/watch?v=QHpOfRYAWlM&amp;list=PLZDij8LsVmKh4p9rK9o4f7qxWw3FL9GYT" target="_blank" rel="noopener">Плейлист саги</a> · <a href="https://www.youtube.com/@GroTTesque" target="_blank" rel="noopener">YouTube</a> · <a href="https://vk.com/industrialsteamoff" target="_blank" rel="noopener">ВКонтакте</a> · <a href="https://t.me/GroTTesque_official" target="_blank" rel="noopener">Telegram</a> · <a href="https://music.yandex.ru/artist/4588682" target="_blank" rel="noopener">Яндекс Музыка</a> · <a href="https://instagram.com/grottesque_band" target="_blank" rel="noopener">Instagram</a> · <a href="https://arhiv-talassa.fandom.com/ru/wiki/Архив_Таласса_Вики" target="_blank" rel="noopener">Вики «Архив Таласса»</a> · <a href="https://boosty.to/grottesque" target="_blank" rel="noopener">Boosty</a> · <a href="https://donationalerts.com/r/grottesque" target="_blank" rel="noopener">DonationAlerts</a></footer>
+<footer>Неофициальная фан-страница. Музыка, тексты песен, описания и арт принадлежат их авторам — группе GroTTesque.</footer>
 </main>
 </div>
 <div class="scrim"></div>
