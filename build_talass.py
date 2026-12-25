@@ -3,6 +3,8 @@
 
 Картины: файл, имя которого начинается с номера песни ("05.jpg", "05-2.png", "05 Сердце во льдах.webp"),
 встаёт под видео этой песни; текст после номера — подпись. Остальные картины — в «Галерею» в конце.
+Ролики: videos/"20 Подпись.mp4" + обложка "20 Подпись.jpg" встают под видео песни 20.
+Фанатские песни: notes/fan/"NN - Название.md" — карточки в листаемом разделе перед «Ссылками».
 """
 import html, re
 from pathlib import Path
@@ -64,17 +66,45 @@ def md_block(lines):
     return "\n".join(out)
 
 
+def videos(num):
+    """Свои ролики песни num: videos/NN Подпись.mp4, обложка — .jpg с тем же именем."""
+    out = []
+    for p in sorted((ROOT / "videos").glob(f"{num}[ -]*.mp4")):
+        cap, poster = html.escape(p.stem[2:].strip(" -")), p.with_suffix(".jpg")
+        w, h = Image.open(poster).size
+        out.append(f'<figure class="clip"><video controls playsinline preload="none" width="{w}" height="{h}" aria-label="{cap}" '
+                   f'poster="videos/{quote(poster.name)}" src="videos/{quote(p.name)}"></video><figcaption>{cap}</figcaption></figure>')
+    return "".join(out)
+
+
+STORIES = {  # прозаические рассказы: номер песни -> [(название, id видео)], встают перед песней
+    "04": [("Первая история", "j8vpYgVakkw")],
+    "05": [("Вторая история", "2UPkVz14DQE")],
+    "06": [("Третья история", "xZtHya5HlIE"), ("На поиски (Часть первая)", "E4cvQS13_BQ")],
+    "07": [("Кораблекрушение (Часть вторая)", "qGDDx9_7JGo")],
+    "10": [("Техническая революция (Часть третья)", "5VVGbDmgpgY")],
+    "22": [("Так началась война (Часть четвёртая)", "yw0WGEDHikU")],
+}
+STORIES_AFTER = {"01": [("Предисловие", "4-1CnEdvlS0")]}  # то же, но после песни
+
+
+def cover(vid, title):
+    """Обложка видео YouTube; клик меняет её на плеер (см. скрипт страницы)."""
+    return (f'<a class="yt" href="https://www.youtube.com/watch?v={vid}" target="_blank" rel="noopener" data-id="{vid}" aria-label="Воспроизвести «{title}»">'
+            f'<img src="https://i.ytimg.com/vi/{vid}/hqdefault.jpg" alt="" loading="lazy" decoding="async"><span>▶</span></a>')
+
+
+def stories(items):
+    return "".join(f'<div class="story">{cover(vid, html.escape(t))}<div class="sth"><span class="tag">Рассказ</span><b>{html.escape(t)}</b>'
+                   f'<a href="https://www.youtube.com/watch?v={vid}" target="_blank" rel="noopener">YouTube ↗</a></div></div>' for t, vid in items)
+
+
 def song_title(num):
     return next(DIR.glob(f"{num} - *.md")).stem[5:]
 
 
-def song(num, hl="h4"):
-    """hl — уровень заголовка песни: h4 внутри главы с h3, h3 в главе без своего заголовка."""
-    f = next(DIR.glob(f"{num} - *.md"))
-    title = f.stem[5:]
-    lines = f.read_text(encoding="utf-8").splitlines()
-    vid = re.search(r"v=([\w-]{11})", lines[0])[1]
-    body = lines[1:]
+def lyrics(body):
+    """Строки заметки после «Текст:» -> html куплетов и реплик ("" если текста нет)."""
     cut = next((i for i, l in enumerate(body) if re.match(r"^(####\s*)?Текст:\s*$", l)), len(body))
     lyr, stanza, color = [], [], COLORS["⚪"]
     def end_stanza():
@@ -89,15 +119,26 @@ def song(num, hl="h4"):
         elif len(l) > 120: end_stanza(); lyr.append(f'<p class="spoken">{html.escape(l)}</p>')
         else: stanza.append(re.sub(r"==(.+?)==", r'<b class="acr">\1</b>', html.escape(l)))  # ==Н==айти: буквы шифра
     end_stanza()
-    lyrics = (f'<details><summary>Текст песни</summary><div class="lyr">{"".join(lyr)}</div>'
+    return "".join(lyr)
+
+
+def song(num, hl="h4"):
+    """hl — уровень заголовка песни: h4 внутри главы с h3, h3 в главе без своего заголовка."""
+    f = next(DIR.glob(f"{num} - *.md"))
+    title = f.stem[5:]
+    lines = f.read_text(encoding="utf-8").splitlines()
+    vid, *orig = re.findall(r"v=([\w-]{11})", lines[0])  # первая ссылка — в плеер, вторая (если есть) — «Оригинал»
+    lyr = lyrics(lines[1:])
+    text = (f'<details><summary>Текст песни</summary><div class="lyr">{lyr}</div>'
               f'<button class="fold" type="button">Свернуть текст ↑</button></details>'
               if lyr else '<p class="none">Текста песни в заметке нет.</p>')
     url = f"https://www.youtube.com/watch?v={vid}"
     t = html.escape(title)
-    return f'''<div class="song" id="s{num}">
-<div class="sh"><span class="n">{num}</span><{hl} class="t">{t}</{hl}><a href="{url}" target="_blank" rel="noopener">YouTube ↗</a></div>
-<a class="yt" href="{url}" target="_blank" rel="noopener" data-id="{vid}" aria-label="Воспроизвести «{t}»"><img src="https://i.ytimg.com/vi/{vid}/hqdefault.jpg" alt="" loading="lazy" decoding="async"><span>▶</span></a>
-{pics(num)}{lyrics}</div>'''
+    orig = "".join(f'<a href="https://www.youtube.com/watch?v={o}" target="_blank" rel="noopener">Оригинал ↗</a>' for o in orig)
+    return stories(STORIES.get(num, [])) + f'''<div class="song" id="s{num}">
+<div class="sh"><span class="n">{num}</span><{hl} class="t">{t}</{hl}><a href="{url}" target="_blank" rel="noopener">YouTube ↗</a>{orig}</div>
+{cover(vid, t)}
+{videos(num)}{pics(num)}{text}</div>''' + stories(STORIES_AFTER.get(num, []))
 
 
 src = (DIR / "00 - История Таласса.md").read_text(encoding="utf-8")
@@ -152,6 +193,17 @@ assert used == all_nums, f"песни без главы: {sorted(all_nums - used
 if gallery := pics():
     sections.append(f'<section class="act" id="a{len(toc)}"><h2>Галерея</h2>{gallery}</section>')
     toc.append((f"a{len(toc)}", "Галерея", []))
+
+slides = []
+for f in sorted((DIR / "fan").glob("[0-9][0-9] - *.md")):
+    about, *body = f.read_text(encoding="utf-8").splitlines()  # первая строка — пояснение, может быть пустой
+    slides.append(f'<article class="song slide"><h3>{html.escape(f.stem[5:])}</h3>'
+                  + (f'<p class="about">{inline(about)}</p>' if about.strip() else "") + f'<div class="lyr">{lyrics(body)}</div></article>')
+if slides:
+    sections.append(f'''<section class="act fan" id="a{len(toc)}"><h2>Фанатские перепевы</h2><p>Песни по вселенной саги, написанные фанатами.</p>
+<div class="fnav"><button type="button" aria-label="Предыдущая песня">‹</button><span aria-live="polite">1 / {len(slides)}</span><button type="button" aria-label="Следующая песня">›</button></div>
+<div class="track" tabindex="0" role="region" aria-label="Фанатские песни, листаются вбок">{"".join(slides)}</div></section>''')
+    toc.append((f"a{len(toc)}", "Фанатские перепевы", []))
 
 LINKS = [  # (название, адрес) — блок «Ссылки» в конце страницы
     ("Плейлист саги на YouTube", "https://www.youtube.com/watch?v=QHpOfRYAWlM&list=PLZDij8LsVmKh4p9rK9o4f7qxWw3FL9GYT"),
@@ -238,13 +290,14 @@ blockquote{{margin:1em 0;padding:.2em 1em;border-left:3px solid var(--brass);col
 
 /* Песня */
 .song{{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:1.2em 0 2em;font-family:system-ui,sans-serif}}
-.sh{{display:flex;align-items:center;gap:10px}} .sh .t{{margin:0;flex:1;font-size:1.05em}}
+.sh{{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}} .sh .t{{margin:0;flex:1 1 9em;font-size:1.05em}} .sh a{{white-space:nowrap}}
 .n{{color:var(--bg);background:var(--brass);border-radius:4px;padding:0 6px;font-size:.8em}}
 .yt{{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:16/9;margin:12px 0;border-radius:6px;overflow:hidden;background:#000;text-decoration:none}}
 .yt img{{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}}
 .yt span{{position:relative;display:grid;place-items:center;width:68px;height:48px;border-radius:12px;background:#000b;color:#fff;font-size:22px;transition:background .2s}}
 .yt:hover span,.yt:focus-visible span{{background:var(--brass);color:var(--bg)}}
 iframe{{width:100%;aspect-ratio:16/9;border:0;border-radius:6px;margin:12px 0}}
+.clip{{margin:12px 0}} .clip video{{display:block;width:100%;height:auto;max-height:80vh;border-radius:6px;background:#000}}
 summary{{cursor:pointer;color:var(--brass);padding:6px 0}}
 .lyr{{font:15px/1.55 Georgia,serif;padding-top:8px}}
 .who{{color:var(--c);font:600 13px system-ui,sans-serif;margin-top:1em}}
@@ -254,6 +307,23 @@ summary{{cursor:pointer;color:var(--brass);padding:6px 0}}
 .spoken{{font-style:italic;color:var(--mute)}} .none{{color:var(--mute);font-style:italic}}
 .fold{{display:block;margin:8px 0 2px;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:none;color:var(--brass);font:14px system-ui,sans-serif;cursor:pointer}}
 .fold:hover{{background:#ffffff0a}}
+
+/* Рассказ: узкая карточка, после клика плеер во всю ширину */
+.story{{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin:1.2em 0;padding:10px;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--brass);border-radius:10px;font-family:system-ui,sans-serif;cursor:pointer}}
+.story:hover{{border-color:var(--brass)}}
+.story .yt{{flex:none;width:128px;margin:0}} .story .yt span{{width:40px;height:30px;border-radius:8px;font-size:14px}}
+.story iframe{{margin:0}}
+.sth{{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;line-height:1.4}} .sth a{{font-size:14px}}
+.tag{{color:var(--mute);font-size:12px;letter-spacing:.06em;text-transform:uppercase}}
+
+/* Фанатские перепевы: листаются свайпом, стрелками и кнопками */
+.track{{display:flex;align-items:flex-start;gap:16px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;transition:height .25s}}
+.track::-webkit-scrollbar{{display:none}}
+.slide{{flex:0 0 100%;min-width:0;margin:0;scroll-snap-align:start;scroll-snap-stop:always}} .slide h3{{margin:0}} .about{{margin:.2em 0;color:var(--mute);font-size:14px}}
+.fnav{{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:center;gap:16px;padding:8px 0;background:var(--bg);font:14px system-ui,sans-serif;color:var(--mute)}}
+.fnav button{{width:44px;height:44px;border:1px solid var(--line);border-radius:50%;background:var(--card);color:var(--brass);font:24px system-ui;cursor:pointer}}
+.fnav button:hover:enabled{{border-color:var(--brass)}} .fnav button:disabled{{opacity:.35;cursor:default}}
+@media (max-width:1000px){{.fnav{{top:52px}}}}
 
 /* Картины: ряд плиток одной высоты, ширина пропорциональна --r = ширина/высота */
 .pics{{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:1.4em 0}}
@@ -304,14 +374,20 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 
 // Видео: обложка → плеер; играет только один, прежний снова становится обложкой
 const players = new Map();
+function stopPlayers() {{
+  for (const [f, cover] of players) f.replaceWith(cover);
+  players.clear();
+}}
+$$("video").forEach(v => v.addEventListener("play", stopPlayers));
 document.addEventListener("click", e => {{
-  const b = e.target.closest(".yt"); if (!b) return;
+  // у рассказа кликается вся карточка, кроме ссылки на YouTube
+  const b = e.target.closest(".yt") || (!e.target.closest("a") && e.target.closest(".story")?.querySelector(".yt"));
+  if (!b) return;
   // Встраивание YouTube работает только с http(s)-страниц; с диска, в Obsidian и в
   // мобильных просмотрщиках даёт ошибку 153 — там обложка остаётся обычной ссылкой на YouTube
   if (!location.protocol.startsWith("http")) return;
   e.preventDefault();
-  for (const [f, cover] of players) f.replaceWith(cover);
-  players.clear();
+  stopPlayers(); $$("video").forEach(v => v.pause());
   const f = document.createElement("iframe");
   f.src = "https://www.youtube-nocookie.com/embed/" + b.dataset.id + "?autoplay=1";
   f.allow = "autoplay; encrypted-media; fullscreen"; f.allowFullscreen = true;
@@ -325,6 +401,37 @@ document.addEventListener("click", e => {{
   const d = b.closest("details"); d.open = false;
   d.scrollIntoView({{block: "nearest"}}); d.querySelector("summary").focus({{preventScroll: true}});
 }});
+
+// Фанатские перепевы: высота ленты — по текущей песне, чтобы под короткой не было пустоты
+const track = $(".track");
+if (track) {{
+  const slides = [...track.children], [prev, next] = $$(".fnav button"), count = $(".fnav span");
+  let n = 0;
+  const step = () => slides.length > 1 ? slides[1].offsetLeft - slides[0].offsetLeft : 1;
+  const sync = () => {{
+    n = Math.min(slides.length - 1, Math.max(0, Math.round(track.scrollLeft / step())));
+    track.style.height = slides[n].offsetHeight + "px";
+    const label = (n + 1) + " / " + slides.length;
+    if (count.textContent !== label) count.textContent = label;
+    prev.disabled = n === 0; next.disabled = n === slides.length - 1;
+    slides.forEach((s, i) => s.inert = i !== n);
+  }};
+  const go = d => {{
+    const to = Math.min(slides.length - 1, Math.max(0, n + d));
+    // из середины длинного текста — к началу следующей песни
+    const sec = track.closest("section");
+    if (track.getBoundingClientRect().top < 0) sec.scrollIntoView({{behavior: "instant"}});
+    track.scrollTo({{left: to * step(), behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "instant" : "smooth"}});
+  }};
+  prev.onclick = () => go(-1); next.onclick = () => go(1);
+  track.addEventListener("keydown", e => {{
+    const d = {{ArrowLeft: -1, ArrowRight: 1}}[e.key];
+    if (d) {{ e.preventDefault(); go(d); }}
+  }});
+  track.addEventListener("scroll", sync, {{passive: true}});
+  new ResizeObserver(sync).observe(slides[0]);
+  sync();
+}}
 
 // Оглавление: подсветка текущей главы, панель на телефоне
 const toc = $("#toc"), menu = $(".menu"), cur = $(".cur"), up = $(".up");
