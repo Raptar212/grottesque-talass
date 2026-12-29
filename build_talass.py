@@ -2,7 +2,7 @@
 Запуск из любой папки: python build_talass.py
 
 Картины: файл, имя которого начинается с номера песни ("05.jpg", "05-2.png", "05 Сердце во льдах.webp"),
-встаёт под видео этой песни; текст после номера — подпись. Остальные картины — в «Галерею» в конце.
+встаёт под видео этой песни; текст после номера — подпись. Остальные картины — в «Галерею» под «Голосами саги».
 Ролики: videos/"20 Подпись.mp4" + обложка "20 Подпись.jpg" встают под видео песни 20.
 Фанатские песни: notes/fan/"NN - Название.md" — карточки в листаемом разделе перед «Ссылками».
 """
@@ -11,17 +11,31 @@ from pathlib import Path
 from urllib.parse import quote
 from PIL import Image
 
+import letter_notes
+
 ROOT = Path(__file__).resolve().parent
 DIR, IMG = ROOT / "notes", ROOT / "images"
 PICS = sorted((p for p in IMG.glob("*") if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"}),
               key=lambda p: p.stem)
 pics_used = set()
+# Порядок карт в «Галерее»: Демиурги, Сердце и Капитан, затем люди. Кого нет в списке — в конец по алфавиту
+GALLERY = ["Природное", "Технологическое", "Стальное Сердце", "Капитан", "Властитель", "Трейт", "Виктор", "Антей"]
+NO_MAXRES = {"XD_CEAqfbqY"}  # у этих видео нет обложки 1280px, берём 640px
+# Оттенок акта: заменяет латунь в заголовках, ссылках и рамках. Остальные разделы — латунные
+TINTS = {"Акт I.": "#7fbcd2", "Акт II.": "#e5814f", "Акт III.": "#b0a0ea", "Эпилог": "#74c2a5"}
+
+
+def tint(head):
+    c = next((c for k, c in TINTS.items() if head.startswith(k)), None)
+    return f' style="--brass:{c}"' if c else ""
 
 
 def pics(num=None):
     """Картины песни num (по префиксу имени) или, без num, все ещё не использованные."""
     sel = [p for p in PICS if p not in pics_used and (num is None or re.match(rf"{num}(\D|$)", p.stem))]
     pics_used.update(sel)
+    if num is None:
+        sel.sort(key=lambda p: next((i for i, n in enumerate(GALLERY) if n in p.stem), len(GALLERY)))
     out = []
     for p in sel:
         cap = html.escape(re.sub(r"^\d\d[-_ ]*\d*[-_ ]*", "", p.stem) if num else p.stem)
@@ -34,7 +48,7 @@ def pics(num=None):
     return f'<div class="pics">{"".join(out)}</div>' if out else ""
 COLORS = {"🟣": "#b794f6", "🔴": "#f05252", "🔵": "#5b9cf5", "🟤": "#c08a4a", "⚫": "#9aa0a6",
           "🟠": "#f59e42", "🟢": "#4ade80", "🟡": "#facc15", "⚪": "#e8e0d4"}
-LABEL = re.compile(r"^(Куплет|Припев|Предприпев|Проигрыш|Постхорус|Брейк|Финал|Вокализ|Пауза|Последнее письмо)[^:]*:\s*$")
+LABEL = re.compile(r"^(Куплет|Припев|Предприпев|Проигрыш|Постхорус|Брейк|Финал|Вокализ|Пауза)[^:]*:\s*$")
 SPEAKER = re.compile(r"^==([^\w\s]+)\s*(.+?):?==\s*$")
 WIKI = re.compile(r"\[\[([^\]|\\]+)(?:\\?\|([^\]]+))?\]\]")
 
@@ -88,14 +102,14 @@ STORIES = {  # прозаические рассказы: номер песни 
 STORIES_AFTER = {"01": [("Предисловие", "4-1CnEdvlS0")]}  # то же, но после песни
 
 
-def cover(vid, title):
+def cover(vid, title, size="maxresdefault"):
     """Обложка видео YouTube; клик меняет её на плеер (см. скрипт страницы)."""
     return (f'<a class="yt" href="https://www.youtube.com/watch?v={vid}" target="_blank" rel="noopener" data-id="{vid}" aria-label="Воспроизвести «{title}»">'
-            f'<img src="https://i.ytimg.com/vi/{vid}/hqdefault.jpg" alt="" loading="lazy" decoding="async"><span>▶</span></a>')
+            f'<img src="https://i.ytimg.com/vi/{vid}/{size}.jpg" alt="" loading="lazy" decoding="async"><span>▶</span></a>')
 
 
 def stories(items):
-    return "".join(f'<div class="story">{cover(vid, html.escape(t))}<div class="sth"><span class="tag">Рассказ</span><b>{html.escape(t)}</b>'
+    return "".join(f'<div class="story">{cover(vid, html.escape(t), "hqdefault")}<div class="sth"><span class="tag">Рассказ</span><b>{html.escape(t)}</b>'
                    f'<a href="https://www.youtube.com/watch?v={vid}" target="_blank" rel="noopener">YouTube ↗</a></div></div>' for t, vid in items)
 
 
@@ -106,18 +120,21 @@ def song_title(num):
 def lyrics(body):
     """Строки заметки после «Текст:» -> html куплетов и реплик ("" если текста нет)."""
     cut = next((i for i, l in enumerate(body) if re.match(r"^(####\s*)?Текст:\s*$", l)), len(body))
-    lyr, stanza, color = [], [], COLORS["⚪"]
+    lyr, stanza, letter, color = [], [], [], COLORS["⚪"]
     def end_stanza():
+        if stanza and letter:  # куплет-письмо: на мятом листе
+            lyr.append(f'<div class="letter"><div class="lt"><b>{letter.pop()}</b>' + "<br>".join(stanza) + f"</div>{letter_notes.left()}{letter_notes.right()}</div>"); stanza.clear()
         if stanza: lyr.append(f'<div class="st" style="--c:{color}">' + "<br>".join(stanza) + "</div>"); stanza.clear()
     for l in body[cut + 1:]:
         l = l.strip()
         if m := SPEAKER.match(l):
             end_stanza(); color = COLORS.get(m[1], COLORS["⚪"])
             lyr.append(f'<div class="who" style="--c:{color}">{html.escape(m[1] + " " + m[2])}</div>')
+        elif l.startswith("Последнее письмо"): end_stanza(); letter.append(html.escape(l.rstrip(":")))
         elif LABEL.match(l): end_stanza(); lyr.append(f'<div class="lbl">{html.escape(l.rstrip(":"))}</div>')
         elif not l: end_stanza()
         elif len(l) > 120: end_stanza(); lyr.append(f'<p class="spoken">{html.escape(l)}</p>')
-        else: stanza.append(re.sub(r"==(.+?)==", r'<b class="acr">\1</b>', html.escape(l)))  # ==Н==айти: буквы шифра
+        else: stanza.append(html.escape(l))
     end_stanza()
     return "".join(lyr)
 
@@ -137,7 +154,7 @@ def song(num, hl="h4"):
     orig = "".join(f'<a href="https://www.youtube.com/watch?v={o}" target="_blank" rel="noopener">Оригинал ↗</a>' for o in orig)
     return stories(STORIES.get(num, [])) + f'''<div class="song" id="s{num}">
 <div class="sh"><span class="n">{num}</span><{hl} class="t">{t}</{hl}><a href="{url}" target="_blank" rel="noopener">YouTube ↗</a>{orig}</div>
-{cover(vid, t)}
+{cover(vid, t, "sddefault" if vid in NO_MAXRES else "maxresdefault")}
 {videos(num)}{pics(num)}{text}</div>''' + stories(STORIES_AFTER.get(num, []))
 
 
@@ -162,9 +179,6 @@ for p in parts[1:]:
     if head.startswith(("Что исправлено", "Цветовые")):
         continue
     aid = f"a{len(toc)}"; toc.append((aid, head, []))
-    if head.startswith("Открытые"):
-        sections.append(f'<section class="act" id="{aid}"><h2>{html.escape(head)}</h2>{md_block(rest)}</section>')
-        continue
     chunks = re.split(r"^### ", "\n".join(rest), flags=re.M)
     out = []
     if head.startswith("Вне основной"):
@@ -185,14 +199,14 @@ for p in parts[1:]:
                 out.append(chapter(title, md_block(body), nums))
             else:
                 out.append(md_block(body))  # вступление акта без песен — не глава
-    sections.append(f'<section class="act" id="{aid}"><h2>{html.escape(head)}</h2>{"".join(out)}</section>')
+    sections.append(f'<section class="act" id="{aid}"{tint(head)}><h2>{html.escape(head)}</h2>{"".join(out)}</section>')
 
 all_nums = {f.name[:2] for f in DIR.glob("[0-9][0-9] - *.md")} - {"00"}
 assert used == all_nums, f"песни без главы: {sorted(all_nums - used)}"
 
-if gallery := pics():
-    sections.append(f'<section class="act" id="a{len(toc)}"><h2>Галерея</h2>{gallery}</section>')
-    toc.append((f"a{len(toc)}", "Галерея", []))
+if gallery := pics():  # картины без номера — сразу под «Голосами саги», перед первым актом
+    sections.insert(0, f'<section class="act" id="gallery"><h2>Галерея</h2>{gallery}</section>')
+    toc.insert(0, ("gallery", "Галерея", []))
 
 slides = []
 for f in sorted((DIR / "fan").glob("[0-9][0-9] - *.md")):
@@ -223,13 +237,15 @@ toc.append((f"a{len(toc)}", "Ссылки", []))
 cast = re.findall(r"^\| (\S+) \| \*\*(.+?)\*\* \| (.+?) \|", src, flags=re.M)
 legend = "".join(f'<li><span class="dot" style="--c:{COLORS.get(e, "#fff")}"></span><b>{html.escape(n)}</b> — {html.escape(d)}</li>' for e, n, d in cast)
 nav = "".join(
-    f'<div class="grp"><a class="gh" href="#{aid}">{html.escape(head)}</a>'
+    f'<div class="grp"{tint(head)}><a class="gh" href="#{aid}">{html.escape(head)}</a>'
     + "".join(f'<a class="it" href="#{cid}"><span class="num">{num}</span>{html.escape(t)}</a>' for cid, num, t in items)
     + "</div>" for aid, head, items in toc)
 SITE = "https://raptar212.github.io/grottesque-talass/"
 DESC = ("Пересказ концептуальной саги группы GroTTesque по главам: история Таласса, "
         "Концерна и Антарсии — с песнями, текстами и артами.")
 og_img = SITE + "images/" + quote(PICS[0].name) if PICS else ""
+
+hero = Image.open(ROOT / "hero.webp")  # эмблема группы на первом экране
 
 page = f'''<!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -239,8 +255,13 @@ page = f'''<!DOCTYPE html>
 <meta property="og:title" content="GroTTesque — История Таласса"><meta property="og:description" content="{DESC}">
 <meta property="og:image" content="{og_img}"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚙️</text></svg>">
+<link rel="preload" as="image" href="hero.webp">
 <style>
-:root{{--bg:#14110f;--card:#1e1a16;--ink:#e8e0d4;--mute:#9b8f80;--brass:#c9a227;--line:#3a3128}}
+@font-face{{font-family:Disp;src:url(fonts/display-cyrillic.woff2) format("woff2");font-display:swap;unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}}
+@font-face{{font-family:Disp;src:url(fonts/display-latin.woff2) format("woff2");font-display:swap;unicode-range:U+0000-00FF,U+2000-206F}}
+@font-face{{font-family:Hand;src:url(fonts/hand.woff2) format("woff2");font-display:swap}}
+@font-face{{font-family:Logo;src:url(fonts/logo-latin.woff2) format("woff2");font-display:swap}}
+:root{{--disp:Disp,Georgia,serif;--bg:#14110f;--card:#1e1a16;--ink:#e8e0d4;--mute:#9b8f80;--brass:#c9a227;--line:#3a3128}}
 *{{box-sizing:border-box}}
 html{{scroll-padding-top:20px}}
 @media (prefers-reduced-motion:no-preference){{html{{scroll-behavior:smooth}}}}
@@ -254,7 +275,7 @@ a{{color:var(--brass)}}
 .wrap{{display:grid;grid-template-columns:270px minmax(0,780px);justify-content:center;gap:48px}}
 main{{min-width:0;padding:24px 0 80px}}
 #toc{{position:sticky;top:0;height:100vh;overflow-y:auto;padding:24px 10px 40px 14px;border-right:1px solid var(--line);font:14px/1.4 system-ui,sans-serif;scrollbar-width:thin;scrollbar-color:var(--line) transparent}}
-.home{{display:block;margin:0 0 18px 10px;color:var(--brass);font:700 20px Georgia,serif;letter-spacing:.05em;text-decoration:none}}
+.home{{display:block;margin:0 0 18px 10px;color:var(--brass);font:24px Logo,Georgia,serif;letter-spacing:.03em;text-decoration:none}}
 .grp{{margin-bottom:14px}}
 .gh{{display:block;padding:5px 10px;border-radius:6px;color:var(--ink);font-weight:600;font-size:13px;text-decoration:none}}
 .it{{display:flex;gap:10px;padding:6px 10px;border-radius:6px;color:var(--mute);text-decoration:none}}
@@ -263,11 +284,11 @@ main{{min-width:0;padding:24px 0 80px}}
 #toc a[aria-current]{{color:var(--ink);background:var(--card);box-shadow:inset 2px 0 var(--brass)}}
 .bar,.scrim{{display:none}}
 @media (max-width:1000px){{
-  html{{scroll-padding-top:64px}}
+  html{{scroll-padding-top:72px}}
   .wrap{{display:block}}
   main{{max-width:780px;margin:auto;padding:16px 18px 80px}}
   .bar{{display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:3;padding:8px 12px;background:#14110fee;backdrop-filter:blur(6px);border-bottom:1px solid var(--line);font:14px system-ui,sans-serif}}
-  .menu{{flex:none;min-height:36px;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--brass);font:inherit;cursor:pointer}}
+  .menu{{flex:none;min-height:44px;padding:6px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--brass);font:inherit;cursor:pointer}}
   .cur{{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--mute)}}
   #toc{{position:fixed;inset:0 auto 0 0;z-index:5;width:min(85vw,320px);height:auto;background:var(--bg);transform:translateX(-100%);visibility:hidden;transition:transform .2s,visibility 0s .2s}}
   body.open #toc{{transform:none;visibility:visible;transition:transform .2s}}
@@ -276,13 +297,30 @@ main{{min-width:0;padding:24px 0 80px}}
 }}
 .up{{position:fixed;right:18px;bottom:18px;z-index:2;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--card);border:1px solid var(--line);font:20px system-ui;text-decoration:none;opacity:0;pointer-events:none;transition:opacity .2s}}
 .up.show{{opacity:1;pointer-events:auto}}
+/* Шестерня вместо полосы прокрутки: класс geared ставит скрипт, без него остаётся обычная полоса */
+.gear{{display:none}}
+.geared{{scrollbar-width:none}} .geared::-webkit-scrollbar{{display:none}}
+.geared .gear{{display:block;position:fixed;right:12px;top:8px;z-index:2;width:56px;height:56px;border-radius:50%;background:#14110fd9;cursor:grab;touch-action:none;user-select:none}}
+.gear img{{display:block;width:100%;height:100%;pointer-events:none}}
+.geared .gear:hover,.geared .gear.drag{{background:#3a2d12}} .geared .gear.drag{{cursor:grabbing}}
+@media (min-width:1001px) and (max-width:1260px){{.geared .wrap{{padding-right:76px}}}}
+@media (max-width:1000px){{
+  .geared .gear{{right:6px;top:69px;width:48px;height:48px;opacity:0;pointer-events:none;transition:opacity .3s}}
+  .geared .gear.on,.geared .gear.drag{{opacity:1;pointer-events:auto}}
+}}
 
 /* Текст */
-h1{{font-size:2.4em;letter-spacing:.06em;color:var(--brass);margin:.4em 0 0;text-align:center}}
-.sub{{text-align:center;color:var(--mute);margin-bottom:1.5em}}
-h2{{color:var(--brass);border-bottom:1px solid var(--line);padding-bottom:.3em;margin-top:2.2em}}
+h1,h2,h3,h4{{font-family:var(--disp);font-weight:400;line-height:1.2;text-wrap:balance}}
+.hero{{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:min(86vh,820px);padding:32px 18px 40px;text-align:center;background:radial-gradient(ellipse 60% 60% at 50% 42%,#4a351a 0,transparent 100%);border-bottom:1px solid var(--line)}}
+h1{{margin:0;line-height:0}}
+.hero img{{width:auto;height:auto;max-width:min(100%,640px);max-height:58vh;mix-blend-mode:screen}}
+.sub{{font-size:clamp(1.05rem,2vw,1.35rem);margin:1.2em 0}}
+.go{{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:6px;background:var(--brass);color:var(--bg);font:600 16px system-ui,sans-serif;text-decoration:none}}
+.go:hover{{background:var(--ink)}}
+.act{{--line:color-mix(in srgb,var(--brass) 24%,#2a241e)}}
+h2{{font-size:clamp(1.9rem,4vw,2.6rem);color:var(--brass);border-bottom:1px solid var(--line);padding-bottom:.3em;margin-top:2.2em}}
 h2.small{{color:var(--ink);border:0;font-size:1.3em;margin-top:1.5em}}
-h3{{margin:1.6em 0 .4em}}
+h3{{font-size:1.5em;margin:1.6em 0 .4em}}
 blockquote{{margin:1em 0;padding:.2em 1em;border-left:3px solid var(--brass);color:var(--mute);font-style:italic}}
 .cast{{list-style:none;padding:0;margin:0;font:14px/1.5 system-ui,sans-serif;columns:2 300px}}
 .cast li{{break-inside:avoid;margin:0 0 .5em}}
@@ -290,7 +328,7 @@ blockquote{{margin:1em 0;padding:.2em 1em;border-left:3px solid var(--brass);col
 
 /* Песня */
 .song{{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:1.2em 0 2em;font-family:system-ui,sans-serif}}
-.sh{{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}} .sh .t{{margin:0;flex:1 1 9em;font-size:1.05em}} .sh a{{white-space:nowrap}}
+.sh{{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}} .sh .t{{margin:0;flex:1 1 9em;font-size:1.35em}} .sh a{{white-space:nowrap}}
 .n{{color:var(--bg);background:var(--brass);border-radius:4px;padding:0 6px;font-size:.8em}}
 .yt{{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:16/9;margin:12px 0;border-radius:6px;overflow:hidden;background:#000;text-decoration:none}}
 .yt img{{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}}
@@ -303,10 +341,14 @@ summary{{cursor:pointer;color:var(--brass);padding:6px 0}}
 .who{{color:var(--c);font:600 13px system-ui,sans-serif;margin-top:1em}}
 .st{{border-left:3px solid var(--c);padding-left:10px;margin:.4em 0 .9em}}
 .lbl{{color:var(--mute);font:italic 12px system-ui,sans-serif;margin-top:.8em}}
-.acr{{color:#f05252;font-size:1.15em}}
+.letter{{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px;max-width:700px;margin:1.6em auto;padding:58px 46px 62px;background:url(letter.webp) center/100% 100% no-repeat;color:#33210f;font:italic 17px/1.75 Georgia,serif;text-align:center;transform:rotate(-1.2deg);filter:drop-shadow(0 6px 14px #000a)}} .letter b{{display:block;margin-bottom:.8em;font:22px/1.2 var(--disp)}}
+.lt{{grid-area:1/2}} .notes{{width:100%;color:#2c2a4a;opacity:.88}} .notes path{{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}} .notes text{{fill:currentColor;font-family:Hand,cursive;font-style:normal}}
+.notes .cut{{stroke:#7a1f16;stroke-width:1.5}} .notes .mz{{stroke-width:3}} .notes .ink{{fill:#1d1a2e;stroke:none}}
+@media (max-width:760px){{.letter{{grid-template-columns:1fr 1fr;margin:1.4em -8px;padding:48px 28px 96px;font-size:15px}} .lt{{grid-area:1/1/auto/span 2}}}}
 .spoken{{font-style:italic;color:var(--mute)}} .none{{color:var(--mute);font-style:italic}}
 .fold{{display:block;margin:8px 0 2px;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:none;color:var(--brass);font:14px system-ui,sans-serif;cursor:pointer}}
 .fold:hover{{background:#ffffff0a}}
+@media (pointer:coarse){{.sh a,.sth a{{display:inline-flex;align-items:center;min-height:44px}} .fold{{min-height:44px}} summary{{padding:10px 0}}}}
 
 /* Рассказ: узкая карточка, после клика плеер во всю ширину */
 .story{{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin:1.2em 0;padding:10px;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--brass);border-radius:10px;font-family:system-ui,sans-serif;cursor:pointer}}
@@ -323,11 +365,12 @@ summary{{cursor:pointer;color:var(--brass);padding:6px 0}}
 .fnav{{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:center;gap:16px;padding:8px 0;background:var(--bg);font:14px system-ui,sans-serif;color:var(--mute)}}
 .fnav button{{width:44px;height:44px;border:1px solid var(--line);border-radius:50%;background:var(--card);color:var(--brass);font:24px system-ui;cursor:pointer}}
 .fnav button:hover:enabled{{border-color:var(--brass)}} .fnav button:disabled{{opacity:.35;cursor:default}}
-@media (max-width:1000px){{.fnav{{top:52px}}}}
+@media (max-width:1000px){{.fnav{{top:61px}}}}
 
 /* Картины: ряд плиток одной высоты, ширина пропорциональна --r = ширина/высота */
 .pics{{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:1.4em 0}}
 .pics figure{{margin:0;flex:var(--r) 1 calc(var(--r) * 170px);max-width:calc(var(--r) * 380px)}}
+#gallery .pics{{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px 10px}}
 .pic{{position:relative;display:block;cursor:zoom-in}}
 .pic::after{{content:"🔍";position:absolute;top:8px;right:8px;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#000a;font-size:14px;opacity:0;transition:opacity .2s}}
 .pic:hover::after,.pic:focus-visible::after{{opacity:1}} @media (hover:none){{.pic::after{{opacity:.85}}}}
@@ -355,10 +398,11 @@ footer{{color:var(--mute);font:13px/1.5 system-ui,sans-serif;text-align:center;b
 </style></head><body>
 <a class="skip" href="#main">К тексту</a>
 <div class="bar"><button class="menu" type="button" aria-controls="toc" aria-expanded="false">☰ Содержание</button><span class="cur"></span></div>
+<header class="hero"><h1><img src="hero.webp" alt="GroTTesque" width="{hero.width}" height="{hero.height}" fetchpriority="high"></h1>
+<p class="sub">История Таласса — повествование и песни</p><a class="go" href="#s01">Начать с Увертюры</a></header>
 <div class="wrap">
 <nav id="toc" aria-label="Оглавление"><a class="home" href="#top">GroTTesque</a>{nav}</nav>
 <main id="main">
-<h1>GroTTesque</h1><div class="sub">История Таласса — повествование и песни</div>
 {intro}
 <h2 class="small">Голоса саги</h2><ul class="cast">{legend}</ul>
 {"".join(sections)}
@@ -367,6 +411,7 @@ footer{{color:var(--mute);font:13px/1.5 system-ui,sans-serif;text-align:center;b
 </div>
 <div class="scrim"></div>
 <a class="up" href="#top" aria-label="Наверх">↑</a>
+<div class="gear" aria-hidden="true"><img src="gear.webp" alt="" width="56" height="56"></div>
 <dialog id="lb" aria-label="Просмотр картины"><figure><img alt=""><figcaption></figcaption></figure>
 <button class="lb-x" type="button" aria-label="Закрыть">✕</button><button class="lb-z" type="button" aria-pressed="false" aria-label="Лупа" title="Лупа: клик по картине, колесо мыши или + / −">🔍</button><button class="lb-p" type="button" aria-label="Предыдущая">‹</button><button class="lb-n" type="button" aria-label="Следующая">›</button></dialog>
 <script>
@@ -457,6 +502,40 @@ function spy() {{
 }}
 addEventListener("scroll", () => {{ if (!ticking) {{ ticking = true; requestAnimationFrame(spy); }} }}, {{passive: true}});
 spy();
+
+// Шестерня вместо полосы прокрутки: едет по краю, крутится в сторону прокрутки, её можно тянуть
+const gear = $(".gear"), gearImg = gear.firstElementChild, still = matchMedia("(prefers-reduced-motion:reduce)");
+let lastY = scrollY, angle = 0, grab = null, idle, turning;
+const room = () => document.documentElement.scrollHeight - innerHeight;
+const rail = () => innerHeight - gear.offsetTop - gear.offsetHeight - 70; // снизу место кнопке «Наверх»
+function turn() {{
+  turning = false;
+  const y = scrollY;
+  gear.style.transform = `translateY(${{rail() * Math.min(1, Math.max(0, y / (room() || 1)))}}px)`;
+  // не больше 8° за кадр, иначе при быстрых прыжках зубцы рябят
+  if (!still.matches) gearImg.style.transform = `rotate(${{angle += Math.max(-8, Math.min(8, (y - lastY) * .25))}}deg)`;
+  if (y !== lastY) {{
+    gear.classList.add("on"); clearTimeout(idle);
+    idle = setTimeout(() => gear.classList.remove("on"), 1500);
+  }}
+  lastY = y;
+}}
+const askTurn = () => {{ if (!turning) {{ turning = true; requestAnimationFrame(turn); }} }};
+addEventListener("scroll", askTurn, {{passive: true}});
+addEventListener("resize", askTurn);
+new ResizeObserver(askTurn).observe(document.body);
+gear.onpointerdown = e => {{
+  if (e.button) return;
+  e.preventDefault(); gear.setPointerCapture(e.pointerId); gear.classList.add("drag");
+  grab = e.clientY - gear.getBoundingClientRect().top;
+}};
+gear.onpointermove = e => {{
+  if (grab !== null) scrollTo({{top: (e.clientY - grab - gear.offsetTop) / rail() * room(), behavior: "instant"}});
+}};
+gear.onlostpointercapture = () => {{ grab = null; gear.classList.remove("drag"); }};
+document.documentElement.classList.add("geared");
+turn();
+
 const setOpen = o => {{
   document.body.classList.toggle("open", o); menu.setAttribute("aria-expanded", o);
   if (o) {{ spy(); (active || toc.querySelector("a")).focus(); }}
