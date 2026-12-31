@@ -353,7 +353,7 @@ summary{{cursor:pointer;color:var(--brass);padding:6px 0}}
 /* Рассказ: узкая карточка, после клика плеер во всю ширину */
 .story{{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin:1.2em 0;padding:10px;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--brass);border-radius:10px;font-family:system-ui,sans-serif;cursor:pointer}}
 .story:hover{{border-color:var(--brass)}}
-.story .yt{{flex:none;width:128px;margin:0}} .story .yt span{{width:40px;height:30px;border-radius:8px;font-size:14px}}
+.story .yt{{flex:none;width:min(128px,40%);margin:0}} .story .yt span{{width:40px;height:30px;border-radius:8px;font-size:14px}}
 .story iframe{{margin:0}}
 .sth{{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;line-height:1.4}} .sth a{{font-size:14px}}
 .tag{{color:var(--mute);font-size:12px;letter-spacing:.06em;text-transform:uppercase}}
@@ -371,6 +371,7 @@ summary{{cursor:pointer;color:var(--brass);padding:6px 0}}
 .pics{{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:1.4em 0}}
 .pics figure{{margin:0;flex:var(--r) 1 calc(var(--r) * 170px);max-width:calc(var(--r) * 380px)}}
 #gallery .pics{{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px 10px}}
+@media (max-width:480px){{#gallery .pics{{grid-template-columns:repeat(2,minmax(0,1fr))}}}}
 .pic{{position:relative;display:block;cursor:zoom-in}}
 .pic::after{{content:"🔍";position:absolute;top:8px;right:8px;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#000a;font-size:14px;opacity:0;transition:opacity .2s}}
 .pic:hover::after,.pic:focus-visible::after{{opacity:1}} @media (hover:none){{.pic::after{{opacity:.85}}}}
@@ -379,7 +380,7 @@ summary{{cursor:pointer;color:var(--brass);padding:6px 0}}
 figcaption{{color:var(--mute);font:italic 13px/1.35 system-ui,sans-serif;text-align:center;margin-top:6px}}
 
 /* Просмотр картины */
-#lb{{width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#0b0908;color:var(--ink)}}
+#lb{{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#0b0908;color:var(--ink)}}
 #lb::backdrop{{background:#000c}}
 #lb figure{{position:relative;overflow:hidden;height:100%;margin:0;padding:56px 72px 16px;display:flex;flex-direction:column;align-items:center;justify-content:center}}
 #lb img{{max-width:100%;max-height:calc(100% - 2.5em);object-fit:contain;border-radius:6px;cursor:zoom-in;transition:transform .2s}}
