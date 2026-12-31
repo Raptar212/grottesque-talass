@@ -4,7 +4,8 @@
 Картины: файл, имя которого начинается с номера песни ("05.jpg", "05-2.png", "05 Сердце во льдах.webp"),
 встаёт под видео этой песни; текст после номера — подпись. Остальные картины — в «Галерею» под «Голосами саги».
 Ролики: videos/"20 Подпись.mp4" + обложка "20 Подпись.jpg" встают под видео песни 20.
-Фанатские песни: notes/fan/"NN - Название.md" — карточки в листаемом разделе перед «Ссылками».
+Фанатские песни: notes/fan/"NN - Название.md" — карточки в листаемом разделе после саги.
+Новогодний раздел перед «Ссылками»: песня — notes/new-year/, видео по годам — список RECURSIONS.
 """
 import html, re
 from pathlib import Path
@@ -219,6 +220,20 @@ if slides:
 <div class="track" tabindex="0" role="region" aria-label="Фанатские песни, листаются вбок">{"".join(slides)}</div></section>''')
     toc.append((f"a{len(toc)}", "Фанатские перепевы", []))
 
+# Новый год: песня и ежегодные видео, от старых к новым. Следующий год — строка в конец списка
+RECURSIONS = [(2023, "ep4jCS2vdII"), (2024, "qmmUIhbRJ6g"), (2025, "1ffpAmAFUUo"), (2026, "PRerSJ42yhw"), (2027, "JhpYFLAhyQY")]
+ny = next((DIR / "new-year").glob("*.md"))
+ny_lines, ny_title = ny.read_text(encoding="utf-8").splitlines(), html.escape(ny.stem)
+ny_vid = re.search(r"v=([\w-]{11})", ny_lines[0])[1]
+tiles = "".join(f'<div class="rec">{cover(v, f"Новогодняя рекурсия #{i}, {y}")}<a href="https://www.youtube.com/watch?v={v}" target="_blank" rel="noopener">{y} · Рекурсия #{i} ↗</a></div>'
+                for i, (y, v) in enumerate(RECURSIONS, 1))
+sections.append(f'''<section class="act" id="a{len(toc)}"><h2>{ny_title}</h2><p>Новогоднее поздравление группы. К сюжету саги песня не относится.</p>
+<div class="song"><div class="sh"><h3 class="t">Песня</h3><a href="https://www.youtube.com/watch?v={ny_vid}" target="_blank" rel="noopener">YouTube ↗</a></div>
+{cover(ny_vid, ny_title)}<details><summary>Текст песни</summary><div class="lyr">{lyrics(ny_lines[1:])}</div>
+<button class="fold" type="button">Свернуть текст ↑</button></details></div>
+<h3>Новогодняя рекурсия</h3><p>Каждый год группа смотрит на то, как она смотрит новогоднее поздравление.</p><div class="recs">{tiles}</div></section>''')
+toc.append((f"a{len(toc)}", ny_title, []))
+
 LINKS = [  # (название, адрес) — блок «Ссылки» в конце страницы
     ("Плейлист саги на YouTube", "https://www.youtube.com/watch?v=QHpOfRYAWlM&list=PLZDij8LsVmKh4p9rK9o4f7qxWw3FL9GYT"),
     ("GroTTesque на YouTube", "https://www.youtube.com/@GroTTesque"),
@@ -357,6 +372,11 @@ summary{{cursor:pointer;color:var(--brass);padding:6px 0}}
 .story iframe{{margin:0}}
 .sth{{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;line-height:1.4}} .sth a{{font-size:14px}}
 .tag{{color:var(--mute);font-size:12px;letter-spacing:.06em;text-transform:uppercase}}
+
+/* Новогодние видео: по два в ряд, на телефоне по одному, неполный ряд по центру */
+.recs{{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;font:14px system-ui,sans-serif;text-align:center}}
+.rec{{flex:0 1 calc(50% - 7px)}} .rec .yt,.rec iframe{{margin:0}} .rec>a:last-child{{display:inline-block;padding:13px 10px}}
+@media (max-width:640px){{.rec{{flex-basis:100%}}}}
 
 /* Фанатские перепевы: листаются свайпом, стрелками и кнопками */
 .track{{display:flex;align-items:flex-start;gap:16px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;transition:height .25s}}
